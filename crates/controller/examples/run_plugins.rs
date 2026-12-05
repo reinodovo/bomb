@@ -1,5 +1,18 @@
 use bomb_controller::{Bomb, Plugin, State};
+use embedded_hal::i2c::{ErrorType, I2c, Operation};
 use sdk::{Context, ModuleEvent, Seeds};
+
+struct NoopBus;
+
+impl ErrorType for NoopBus {
+    type Error = core::convert::Infallible;
+}
+
+impl I2c for NoopBus {
+    fn transaction(&mut self, _: u8, _: &mut [Operation<'_>]) -> Result<(), Self::Error> {
+        Ok(())
+    }
+}
 
 const USAGE: &str = "usage: run_plugins <rules seed> <puzzle seed> [<file.wasm>]";
 
@@ -11,14 +24,14 @@ fn main() -> anyhow::Result<()> {
     let mut bomb = Bomb::new(3);
     bomb.arm();
 
-    let mut plugins: Vec<Plugin> = Vec::new();
+    let mut plugins: Vec<Plugin<NoopBus>> = Vec::new();
     for (slot, path) in args.enumerate() {
         let seeds = Seeds {
             rules: rules_seed,
             puzzle: puzzle_seed.wrapping_add(slot as u64),
         };
         // TODO: get context from the bomb
-        let plugin = Plugin::load(&std::fs::read(path)?, Context::default(), seeds)?;
+        let plugin = Plugin::load(&std::fs::read(path)?, Context::default(), seeds, NoopBus)?;
         plugins.push(plugin);
     }
 

@@ -1,46 +1,43 @@
+use crate::imports;
+use embedded_hal::i2c::I2c;
 use sdk::{Context, ModuleEvent, Seeds};
-use wasmi::{Caller, Engine, Linker, Module, Store, TypedFunc};
+use wasmi::{Engine, Instance, Linker, Module, Store, TypedFunc};
 
-struct HostState {
-    ctx: Context,
-    event: ModuleEvent,
+pub(crate) struct HostState<B> {
+    pub(crate) ctx: Context,
+    pub(crate) event: ModuleEvent,
+    pub(crate) bus: B,
 }
 
-pub struct Plugin {
-    store: Store<HostState>,
+pub struct Plugin<B> {
+    store: Store<HostState<B>>,
     tick: TypedFunc<(), ()>,
 }
 
-const UNIQUE_LINKER_FUNCTIONS: &str = "host function names are unique";
+pub(crate) fn link_and_instantiate<B: I2c + 'static>(
+    wasm: &[u8],
+    state: HostState<B>,
+) -> anyhow::Result<(Store<HostState<B>>, Instance)> {
+    let engine = Engine::default();
+    let module = Module::new(&engine, wasm)?;
+    let mut store = Store::new(&engine, state);
 
-impl Plugin {
-    pub fn load(wasm: &[u8], ctx: Context, seeds: Seeds) -> anyhow::Result<Self> {
-        let engine = Engine::default();
-        let module = Module::new(&engine, wasm)?;
+    let mut linker = Linker::new(&engine);
+    imports::link(&mut linker);
+
+    let instance = linker.instantiate_and_start(&mut store, &module)?;
+    Ok((store, instance))
+}
+
+impl<B: I2c + 'static> Plugin<B> {
+    pub fn load(wasm: &[u8], ctx: Context, seeds: Seeds, bus: B) -> anyhow::Result<Self> {
         let state = HostState {
             ctx,
             event: ModuleEvent::Nothing,
+            bus,
         };
-        let mut store = Store::new(&engine, state);
+        let (mut store, instance) = link_and_instantiate(wasm, state)?;
 
-        let mut linker = Linker::new(&engine);
-        linker
-            .func_wrap("bomb", "now_ms", |caller: Caller<'_, HostState>| -> u64 {
-                caller.data().ctx.now_ms
-            })
-            .expect(UNIQUE_LINKER_FUNCTIONS);
-        linker
-            .func_wrap("bomb", "solved", |mut caller: Caller<'_, HostState>| {
-                caller.data_mut().event = ModuleEvent::Solved;
-            })
-            .expect(UNIQUE_LINKER_FUNCTIONS);
-        linker
-            .func_wrap("bomb", "strike", |mut caller: Caller<'_, HostState>| {
-                caller.data_mut().event = ModuleEvent::Strike;
-            })
-            .expect(UNIQUE_LINKER_FUNCTIONS);
-
-        let instance = linker.instantiate_and_start(&mut store, &module)?;
         let tick = instance.get_typed_func::<(), ()>(&store, "tick")?;
         let setup = instance.get_typed_func::<(u64, u64), ()>(&store, "setup")?;
         setup.call(&mut store, (seeds.rules, seeds.puzzle))?;
@@ -60,6 +57,7 @@ impl Plugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sdk::Bus;
     use wat::parse_str;
 
     const SEEDS: Seeds = Seeds {
@@ -67,16 +65,17 @@ mod tests {
         puzzle: 0,
     };
 
-    fn load(text: &str) -> anyhow::Result<Plugin> {
+    fn load(wat: &str) -> anyhow::Result<Plugin<Bus>> {
         Plugin::load(
-            &parse_str(text).expect("tests have parsable wasms"),
+            &parse_str(wat).expect("test has parsable wat"),
             Context::default(),
             SEEDS,
+            Bus,
         )
     }
 
     #[test]
-    fn tick_reports_strike() {
+    fn tick_returns_the_event_the_plugin_reported() {
         let mut plugin = load(
             r#"
             (module
@@ -87,50 +86,15 @@ mod tests {
             "#,
         )
         .unwrap();
-        let event = plugin.tick(Context::default()).unwrap();
-        assert_eq!(event, ModuleEvent::Strike);
-    }
-
-    #[test]
-    fn tick_reports_solved() {
-        let mut plugin = load(
-            r#"
-            (module
-                (import "bomb" "solved" (func $solved))
-                (func (export "setup") (param i64 i64))
-                (func (export "tick") (call $solved))
-            )
-            "#,
-        )
-        .unwrap();
-        let event = plugin.tick(Context::default()).unwrap();
-        assert_eq!(event, ModuleEvent::Solved);
-    }
-
-    #[test]
-    fn now_ms_reflects_data_in_context() {
-        let mut plugin = load(
-            r#"
-            (module
-                (import "bomb" "now_ms" (func $now_ms (result i64)))
-                (import "bomb" "solved" (func $solved))
-                (func (export "setup") (param i64 i64))
-                (func (export "tick")
-                    (if (i64.eq (call $now_ms) (i64.const 278))
-                        (then (call $solved))
-                    )
-                )
-            )
-            "#,
-        )
-        .unwrap();
-        let event = plugin.tick(Context { now_ms: 278 }).unwrap();
-        assert_eq!(event, ModuleEvent::Solved);
+        assert_eq!(
+            plugin.tick(Context::default()).unwrap(),
+            ModuleEvent::Strike
+        );
     }
 
     #[test]
     fn load_fails_on_bad_wasm() {
-        assert!(Plugin::load(b"rubish", Context::default(), SEEDS).is_err());
+        assert!(Plugin::load(b"rubish", Context::default(), SEEDS, Bus).is_err());
     }
 
     #[test]

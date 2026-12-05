@@ -1,7 +1,7 @@
-use crate::{Context, ModuleEvent, Rng};
+use crate::{Bus, Context, ModuleEvent, Rng};
 
-pub trait Hardware<State> {
-    fn new() -> Self;
+pub trait Hardware<State, B> {
+    fn new(bus: B) -> Self;
     fn read(&mut self, state: &mut State);
     fn write(&mut self, state: &State);
 }
@@ -9,7 +9,7 @@ pub trait Hardware<State> {
 pub trait Module {
     type Rules;
     type State: Default;
-    type Hardware: Hardware<Self::State>;
+    type Hardware: Hardware<Self::State, Bus>;
 
     fn rules(rng: &mut Rng) -> Self::Rules;
     fn new(rules: Self::Rules, rng: Rng, state: &mut Self::State) -> Self;

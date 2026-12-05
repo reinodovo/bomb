@@ -4,4 +4,8 @@ default-members = ["crates/*"]
 exclude = ["firmware"]
 resolver = "3"
 
+[workspace.dependencies]
+embedded-hal = "1.0.0"
+embedded-hal-mock = { version = "0.11.1", default-features = false, features = ["eh1"] }
+
 [workspace.lints.clippy]

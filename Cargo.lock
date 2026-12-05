@@ -20,6 +20,8 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bomb-sdk",
+ "embedded-hal",
+ "embedded-hal-mock",
  "wasmi",
  "wat",
 ]
@@ -36,6 +38,7 @@ dependencies = [
 name = "bomb-sdk"
 version = "0.1.0"
 dependencies = [
+ "embedded-hal",
  "mutants",
  "rand",
  "rand_chacha",
@@ -247,7 +250,9 @@ dependencies = [
 name = "switches"
 version = "0.1.0"
 dependencies = [
+ "bomb-drivers",
  "bomb-sdk",
+ "embedded-hal-mock",
 ]
 
 [[package]]

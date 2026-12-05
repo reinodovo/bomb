@@ -21,8 +21,8 @@ pub(crate) struct MockHardware {
     pub(crate) written: u32,
 }
 
-impl Hardware<MockState> for MockHardware {
-    fn new() -> Self {
+impl Hardware<MockState, Bus> for MockHardware {
+    fn new(_: Bus) -> Self {
         MockHardware::default()
     }
 
@@ -68,9 +68,11 @@ impl Host for MockHost {
     fn now_ms(&self) -> u64 {
         self.now_ms
     }
+
     fn strike(&mut self) {
         self.strikes += 1;
     }
+
     fn solved(&mut self) {
         self.solves += 1;
     }

@@ -1,4 +1,6 @@
-use crate::{Context, ControllerHost, Hardware, Host, Module, ModuleEvent, Rngs, Seeds};
+use crate::{
+    Bus, Context, ControllerHost, Hardware, Host, Module, ModuleEvent, Rng, SeedableRng, Seeds,
+};
 
 pub struct Runner<M: Module, H: Host = ControllerHost> {
     pub(crate) module: M,
@@ -10,12 +12,14 @@ pub struct Runner<M: Module, H: Host = ControllerHost> {
 impl<M: Module, H: Host> Runner<M, H> {
     pub fn new(host: H, seeds: Seeds) -> Self {
         let mut state = M::State::default();
-        let mut hardware = M::Hardware::new();
-        let Rngs { mut rules, puzzle } = Rngs::from(seeds);
-        let rules = M::rules(&mut rules);
+        let mut hardware = M::Hardware::new(Bus);
+        let mut rules_rng = Rng::seed_from_u64(seeds.rules);
+        let puzzle_rng = Rng::seed_from_u64(seeds.puzzle);
+
+        let rules = M::rules(&mut rules_rng);
 
         hardware.read(&mut state);
-        let module = M::new(rules, puzzle, &mut state);
+        let module = M::new(rules, puzzle_rng, &mut state);
         hardware.write(&state);
 
         Self {

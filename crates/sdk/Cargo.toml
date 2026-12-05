@@ -7,6 +7,7 @@ edition = "2024"
 name = "bomb"
 
 [dependencies]
+embedded-hal.workspace = true
 mutants = "0.0.4"
 rand = { version = "0.9", default-features = false }
 rand_chacha = { version = "0.9", default-features = false }
